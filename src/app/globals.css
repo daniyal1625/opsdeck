@@ -1,0 +1,208 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-paper: #f3f0e7;
+  --color-paper-2: #eae5d9;
+  --color-surface: #fffdf8;
+  --color-ink: #12232e;
+  --color-ink-2: #1c3443;
+  --color-ink-3: #29485a;
+  --color-muted: #5f6f77;
+  --color-muted-2: #85939a;
+  --color-line: #ddd7c9;
+  --color-line-strong: #c9c1af;
+  --color-accent: #e5522d;
+  --color-accent-dark: #bf3f1f;
+  --color-accent-soft: #fbe6de;
+  --color-teal: #1c7a6a;
+  --color-teal-soft: #dcefe9;
+  --color-amber: #a96d12;
+  --color-amber-soft: #f8edd5;
+  --color-danger: #b83a3a;
+  --color-danger-soft: #f9e2df;
+  --color-blue: #2b5f8e;
+  --color-blue-soft: #e1edf7;
+  --color-violet: #66509a;
+  --color-violet-soft: #ebe5f7;
+
+  --shadow-card: 0 1px 2px rgba(18, 35, 46, 0.05), 0 10px 28px -18px rgba(18, 35, 46, 0.25);
+  --shadow-pop: 0 24px 80px -24px rgba(10, 22, 30, 0.55);
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: #f5c5b5;
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  dialog::backdrop {
+    background: rgba(10, 22, 30, 0.62);
+    backdrop-filter: blur(3px);
+  }
+
+  button,
+  [role="button"],
+  a {
+    touch-action: manipulation;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold tracking-tight whitespace-nowrap transition-all duration-150 select-none disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-accent {
+    @apply bg-accent text-white shadow-[0_8px_20px_-10px_rgba(229,82,45,0.9)] hover:bg-accent-dark active:translate-y-px;
+  }
+
+  .btn-primary {
+    @apply bg-ink text-paper hover:bg-ink-2 active:translate-y-px;
+  }
+
+  .btn-secondary {
+    @apply border border-line-strong bg-surface text-ink hover:border-ink/30 hover:bg-paper active:translate-y-px;
+  }
+
+  .btn-ghost {
+    @apply text-muted hover:bg-ink/5 hover:text-ink;
+  }
+
+  .btn-danger {
+    @apply bg-danger text-white hover:bg-danger/90 active:translate-y-px;
+  }
+
+  .btn-sm {
+    @apply rounded-lg px-3 py-1.5 text-xs;
+  }
+
+  .btn-icon {
+    @apply h-9 w-9 rounded-lg px-0 py-0;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-[13px] font-bold text-ink;
+  }
+
+  .input,
+  .textarea,
+  .select,
+  .otp-input {
+    @apply w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm text-ink shadow-[inset_0_1px_0_rgba(18,35,46,0.03)] transition placeholder:text-muted-2/80 hover:border-ink/25 focus:border-ink/45 focus:ring-2 focus:ring-accent/15 focus:outline-none disabled:cursor-not-allowed disabled:bg-paper disabled:text-muted;
+  }
+
+  .textarea {
+    @apply resize-y leading-relaxed;
+  }
+
+  .select {
+    @apply cursor-pointer appearance-none bg-[length:16px_16px] bg-[right_0.75rem_center] bg-no-repeat pr-9;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' viewBox='0 0 24 24' stroke='%235f6f77' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  .otp-input {
+    @apply h-14 px-2 text-center font-mono text-[26px] font-bold tracking-[0.38em] placeholder:text-base placeholder:font-normal placeholder:tracking-[0.2em] placeholder:text-muted-2;
+  }
+
+  .card {
+    @apply rounded-2xl border border-line bg-surface shadow-card;
+  }
+
+  .eyebrow {
+    @apply font-mono text-[10.5px] font-semibold tracking-[0.2em] text-muted uppercase;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wide whitespace-nowrap;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-lg bg-ink/8;
+  }
+}
+
+@utility pattern-blueprint {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 30px 30px;
+}
+
+@utility pattern-paper {
+  background-image: radial-gradient(rgba(18, 35, 46, 0.1) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@utility scroll-slim {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(18, 35, 46, 0.22) transparent;
+
+  &::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgba(18, 35, 46, 0.22);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@utility animate-rise {
+  animation: rise-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes live-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  75%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@utility live-dot {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: inherit;
+    animation: live-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+}

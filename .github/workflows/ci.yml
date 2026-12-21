@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: opsdeck
+          POSTGRES_PASSWORD: opsdeck_ci_password
+          POSTGRES_DB: opsdeck_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U opsdeck -d opsdeck_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://opsdeck:opsdeck_ci_password@localhost:5432/opsdeck_test
+      TEST_DATABASE_URL: postgres://opsdeck:opsdeck_ci_password@localhost:5432/opsdeck_test
+      SESSION_SECRET: ci-session-secret-0123456789abcdef0123456789abcdef
+      OTP_HASH_SECRET: ci-otp-secret-fedcba9876543210fedcba9876543210
+      APP_URL: http://localhost:3000
+      EMAIL_TRANSPORT: memory
+      STORAGE_DIR: /tmp/opsdeck-test-uploads
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build

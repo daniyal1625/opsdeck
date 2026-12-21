@@ -1,0 +1,30 @@
+# dependencies
+/node_modules
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+
+# production
+/build
+
+# local environment & secrets
+.env
+.env.*
+!.env.example
+
+# local uploads & test artifacts
+/data/
+/tests/.tmp/
+/coverage/
+
+# logs & os files
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+
+# typescript
+*.tsbuildinfo

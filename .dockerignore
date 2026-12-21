@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.github
+data
+docs/screenshots
+tests
+coverage
+.env
+.env.*
+*.log
+README.md
+
+*.tsbuildinfo
