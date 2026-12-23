@@ -314,6 +314,31 @@ describe("environment validation", () => {
     expectFailure({ ...productionEnv(), STORAGE_DIR: undefined }, /STORAGE_DIR/);
   });
 
+  it("allows the gated hosted-demo email transport and blob storage only with explicit configuration", () => {
+    const demo = validateEnv({
+      ...productionEnv(),
+      EMAIL_TRANSPORT: "demo",
+      DEMO_INBOX_ENABLED: "true",
+      SMTP_HOST: undefined,
+    });
+    expect(demo.emailTransport).toBe("demo");
+    expect(demo.demoInboxEnabled).toBe(true);
+    expectFailure({ ...productionEnv(), EMAIL_TRANSPORT: "demo" }, /DEMO_INBOX_ENABLED/);
+
+    const blob = validateEnv({
+      ...productionEnv(),
+      STORAGE_DIR: undefined,
+      STORAGE_DRIVER: "vercel-blob",
+      BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_unit_test_token",
+    });
+    expect(blob.storageDriver).toBe("vercel-blob");
+    expectFailure(
+      { ...productionEnv(), STORAGE_DIR: undefined, STORAGE_DRIVER: "vercel-blob" },
+      /BLOB_READ_WRITE_TOKEN/,
+    );
+    expectFailure({ ...productionEnv(), STORAGE_DRIVER: "ftp" }, /STORAGE_DRIVER/);
+  });
+
   it("allows development defaults without leaking production relaxations", () => {
     const dev = validateEnv({
       NODE_ENV: "development",

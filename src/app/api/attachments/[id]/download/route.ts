@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { type NextRequest } from "next/server";
 import { db } from "@/db";
@@ -8,10 +7,10 @@ import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
   type AllowedAttachmentMime,
 } from "@/lib/constants";
-import { getServerEnv } from "@/lib/env";
 import { ApiError, parseUuidParam, withApi } from "@/lib/http";
 import { canViewTicket } from "@/lib/rbac";
-import { buildContentDisposition, resolveStoragePath } from "@/lib/security";
+import { buildContentDisposition } from "@/lib/security";
+import { readAttachmentObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,16 +43,9 @@ export const GET = withApi<Ctx>(async (request: NextRequest, { params }) => {
     throw new ApiError(404, "NOT_FOUND", "Attachment not found.");
   }
 
-  let filePath: string;
-  try {
-    filePath = resolveStoragePath(getServerEnv().storageDir, attachment.storageKey);
-  } catch {
-    throw new ApiError(404, "NOT_FOUND", "Attachment not found.");
-  }
-
   let bytes: Buffer;
   try {
-    bytes = await readFile(filePath);
+    bytes = await readAttachmentObject(attachment.storageKey);
   } catch {
     throw new ApiError(404, "NOT_FOUND", "Attachment not found.");
   }

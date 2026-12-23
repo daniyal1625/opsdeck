@@ -37,6 +37,7 @@ import {
 import { formatBytes, formatDateTime, TICKET_STATUS_LABELS, timeAgo, ticketRef } from "@/lib/format";
 import { ApiClientError, apiFetch, postJson } from "@/lib/client";
 import { cn } from "@/lib/cn";
+import { REALTIME_POLL_MS } from "@/lib/realtime";
 import {
   canChangeTicketStatus,
   canDeleteTicket,
@@ -149,6 +150,11 @@ export function TicketDetailView({
   }, [loadTicket]);
 
   useEffect(() => {
+    if (REALTIME_POLL_MS > 0) {
+      setConnected(true);
+      const interval = setInterval(() => void loadTicket("silent"), REALTIME_POLL_MS);
+      return () => clearInterval(interval);
+    }
     const source = new EventSource("/api/events");
     let timer: ReturnType<typeof setTimeout> | null = null;
     const scheduleRefresh = (event: MessageEvent) => {
@@ -380,7 +386,13 @@ export function TicketDetailView({
                 "inline-flex items-center gap-1.5 text-[11.5px] font-bold",
                 connected ? "text-teal" : "text-muted-2",
               )}
-              title={connected ? "Connected to the live event stream" : "Reconnecting to the live event stream"}
+              title={
+                connected
+                  ? REALTIME_POLL_MS > 0
+                    ? "Connected to live ticket updates"
+                    : "Connected to the live event stream"
+                  : "Reconnecting to the live event stream"
+              }
             >
               <span
                 className={cn("h-1.5 w-1.5 rounded-full", connected ? "live-dot bg-teal" : "animate-pulse bg-muted-2")}

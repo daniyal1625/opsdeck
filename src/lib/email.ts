@@ -1,5 +1,6 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import { OTP_TTL_MINUTES } from "./constants";
+import { recordDemoEmail } from "./demo-inbox";
 import { getServerEnv } from "./env";
 
 export interface EmailMessage {
@@ -62,6 +63,11 @@ export async function sendOtpEmail(to: string, code: string): Promise<void> {
   if (env.emailTransport === "console") {
     // Development-only transport; production configuration rejects this mode.
     console.info(`[email:console] to=${to} subject="${subject}"\n${text}`);
+    return;
+  }
+
+  if (env.emailTransport === "demo") {
+    await recordDemoEmail(to, subject, text);
     return;
   }
 

@@ -17,6 +17,7 @@ import { ASSET_STATUS_VALUES } from "@/lib/constants";
 import { ASSET_STATUS_LABELS, timeAgo } from "@/lib/format";
 import { ApiClientError, apiFetch } from "@/lib/client";
 import { cn } from "@/lib/cn";
+import { REALTIME_POLL_MS } from "@/lib/realtime";
 import { canManageAssets } from "@/lib/rbac";
 import type { AssetDTO, Paginated } from "@/lib/types";
 import { AssetStatusBadge } from "@/components/ui/Badges";
@@ -96,11 +97,18 @@ export function AssetsView({
   }, [page, debouncedQuery, status, category, refreshTick]);
 
   useEffect(() => {
-    const source = new EventSource("/api/events");
     const schedule = () => {
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       refreshTimer.current = setTimeout(() => setRefreshTick((value) => value + 1), 220);
     };
+    if (REALTIME_POLL_MS > 0) {
+      const interval = setInterval(schedule, REALTIME_POLL_MS);
+      return () => {
+        clearInterval(interval);
+        if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      };
+    }
+    const source = new EventSource("/api/events");
     source.addEventListener("asset", schedule);
     return () => {
       source.close();

@@ -58,6 +58,10 @@ if (sessionOk && otpOk && env.SESSION_SECRET === env.OTP_HASH_SECRET) {
   issues.push("SESSION_SECRET and OTP_HASH_SECRET must be different values");
 }
 
+const demoInboxEnabled = (env.DEMO_INBOX_ENABLED || "").toLowerCase() === "true";
+const emailTransport = (env.EMAIL_TRANSPORT || "smtp").toLowerCase();
+const storageDriver = (env.STORAGE_DRIVER || "fs").toLowerCase();
+
 if (isProduction) {
   if (!env.APP_URL) {
     issues.push("APP_URL is required in production");
@@ -70,20 +74,47 @@ if (isProduction) {
       }
     }
   }
-  if (!env.SMTP_HOST) issues.push("SMTP_HOST is required in production");
-  if ((env.EMAIL_TRANSPORT || "smtp").toLowerCase() !== "smtp") {
-    issues.push("EMAIL_TRANSPORT must be smtp in production");
+  if (!["smtp", "demo"].includes(emailTransport)) {
+    issues.push("EMAIL_TRANSPORT must be smtp (or demo for the hosted demo) in production");
   }
-  if (!env.STORAGE_DIR) issues.push("STORAGE_DIR is required in production");
+  if (emailTransport === "demo" && !demoInboxEnabled) {
+    issues.push("DEMO_INBOX_ENABLED=true is required when EMAIL_TRANSPORT=demo");
+  }
+  if (emailTransport === "smtp" && !env.SMTP_HOST) {
+    issues.push("SMTP_HOST is required in production");
+  }
+  if (!["fs", "vercel-blob"].includes(storageDriver)) {
+    issues.push("STORAGE_DRIVER must be fs or vercel-blob");
+  }
+  if (storageDriver === "fs" && !env.STORAGE_DIR) {
+    issues.push("STORAGE_DIR is required in production when STORAGE_DRIVER=fs");
+  }
+  if (storageDriver === "vercel-blob" && !env.BLOB_READ_WRITE_TOKEN) {
+    issues.push("BLOB_READ_WRITE_TOKEN is required when STORAGE_DRIVER=vercel-blob");
+  }
+} else {
+  if (!["smtp", "console", "demo"].includes(emailTransport)) {
+    issues.push("EMAIL_TRANSPORT must be smtp, console, or demo outside production");
+  }
+  if (emailTransport === "demo" && !demoInboxEnabled) {
+    issues.push("DEMO_INBOX_ENABLED=true is required when EMAIL_TRANSPORT=demo");
+  }
+  if (!["fs", "vercel-blob"].includes(storageDriver)) {
+    issues.push("STORAGE_DRIVER must be fs or vercel-blob");
+  }
+  if (storageDriver === "vercel-blob" && !env.BLOB_READ_WRITE_TOKEN) {
+    issues.push("BLOB_READ_WRITE_TOKEN is required when STORAGE_DRIVER=vercel-blob");
+  }
 }
 
-const smtpPort = Number(env.SMTP_PORT || (isProduction ? "587" : "1025"));
-if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
-  issues.push("SMTP_PORT must be an integer between 1 and 65535");
-}
-
-if (Boolean(env.SMTP_USER) !== Boolean(env.SMTP_PASSWORD)) {
-  issues.push("SMTP_USER and SMTP_PASSWORD must be provided together");
+if (emailTransport === "smtp") {
+  const smtpPort = Number(env.SMTP_PORT || (isProduction ? "587" : "1025"));
+  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+    issues.push("SMTP_PORT must be an integer between 1 and 65535");
+  }
+  if (Boolean(env.SMTP_USER) !== Boolean(env.SMTP_PASSWORD)) {
+    issues.push("SMTP_USER and SMTP_PASSWORD must be provided together");
+  }
 }
 
 if (issues.length > 0) {
@@ -94,6 +125,11 @@ if (issues.length > 0) {
 
 if (isProduction && (env.DEMO_LOGIN_HINTS || "").toLowerCase() === "true") {
   console.warn("OpsDeck preflight note: DEMO_LOGIN_HINTS is enabled. Disable it for real deployments.");
+}
+if (demoInboxEnabled) {
+  console.warn(
+    "OpsDeck preflight note: DEMO_INBOX_ENABLED is on. Sign-in codes for the seeded @example.com accounts are readable without email; never enable this for real deployments.",
+  );
 }
 
 console.log(`OpsDeck preflight passed (${nodeEnv}).`);

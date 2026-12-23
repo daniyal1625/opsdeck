@@ -1,4 +1,3 @@
-import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/db";
@@ -8,7 +7,6 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_UPLOAD_OVERHEAD_BYTES,
 } from "@/lib/constants";
-import { getServerEnv } from "@/lib/env";
 import { publishTicketEvent } from "@/lib/events";
 import {
   ApiError,
@@ -21,9 +19,9 @@ import { canAddTicketContent, canViewTicket } from "@/lib/rbac";
 import {
   AttachmentValidationError,
   createStorageKey,
-  resolveStoragePath,
   validateAttachmentContent,
 } from "@/lib/security";
+import { deleteAttachmentObject, saveAttachmentObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -116,11 +114,8 @@ export const POST = withApi<Ctx>(async (request: NextRequest, { params }) => {
     throw error;
   }
 
-  const { storageDir } = getServerEnv();
-  await mkdir(storageDir, { recursive: true });
   const storageKey = createStorageKey(validated.mimeType);
-  const targetPath = resolveStoragePath(storageDir, storageKey);
-  await writeFile(targetPath, buffer, { flag: "wx", mode: 0o600 });
+  await saveAttachmentObject(storageKey, buffer, validated.mimeType);
 
   try {
     const inserted = await db
@@ -159,7 +154,7 @@ export const POST = withApi<Ctx>(async (request: NextRequest, { params }) => {
     );
   } catch (error) {
     try {
-      await unlink(targetPath);
+      await deleteAttachmentObject(storageKey);
     } catch {
       // best-effort cleanup
     }

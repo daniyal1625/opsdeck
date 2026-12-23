@@ -21,6 +21,7 @@ import { TICKET_PRIORITY_LABELS, TICKET_STATUS_LABELS, timeAgo, ticketRef } from
 import { ApiClientError, apiFetch } from "@/lib/client";
 import { cn } from "@/lib/cn";
 import { getAllowedNextStatuses } from "@/lib/rbac";
+import { REALTIME_POLL_MS } from "@/lib/realtime";
 import type { Paginated, TicketSummaryDTO } from "@/lib/types";
 import { Avatar, COLUMN_TONE, PriorityBadge } from "@/components/ui/Badges";
 import {
@@ -79,6 +80,14 @@ export function BoardView({ actor }: { actor: { id: string; role: UserRole } }) 
 
   useEffect(() => {
     void loadTickets("initial");
+    if (REALTIME_POLL_MS > 0) {
+      setConnected(true);
+      const interval = setInterval(scheduleReload, REALTIME_POLL_MS);
+      return () => {
+        clearInterval(interval);
+        if (reloadTimer.current) clearTimeout(reloadTimer.current);
+      };
+    }
     const source = new EventSource("/api/events");
     source.onopen = () => {
       setConnected(true);
@@ -148,7 +157,13 @@ export function BoardView({ actor }: { actor: { id: string; role: UserRole } }) 
                   ? "border-teal/25 bg-teal-soft text-teal"
                   : "border-amber/25 bg-amber-soft text-amber",
               )}
-              title={connected ? "Connected to the live event stream" : "Reconnecting to the live event stream"}
+              title={
+                connected
+                  ? REALTIME_POLL_MS > 0
+                    ? "Connected to live board updates"
+                    : "Connected to the live event stream"
+                  : "Reconnecting to the live event stream"
+              }
             >
               <span
                 className={cn("h-2 w-2 rounded-full", connected ? "live-dot bg-teal" : "animate-pulse bg-amber")}

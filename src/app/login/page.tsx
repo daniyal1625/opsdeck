@@ -13,6 +13,6 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage() {
   const auth = await getAuthFromCookies();
   if (auth) redirect("/dashboard");
-  const { demoLoginHints } = getServerEnv();
-  return <LoginView demoHints={demoLoginHints} />;
+  const { demoLoginHints, demoInboxEnabled } = getServerEnv();
+  return <LoginView demoHints={demoLoginHints} demoInbox={demoInboxEnabled} />;
 }

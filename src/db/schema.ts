@@ -193,6 +193,21 @@ export const ticketAttachments = pgTable(
   ],
 );
 
+export const demoOutbox = pgTable(
+  "demo_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    toEmail: text("to_email").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("demo_outbox_email_created_idx").on(t.toEmail, t.createdAt),
+    check("demo_outbox_email_lowercase", sql`${t.toEmail} = lower(${t.toEmail})`),
+  ],
+);
+
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 export type AssetStatus = (typeof assetStatusEnum.enumValues)[number];
 export type TicketPriority = (typeof ticketPriorityEnum.enumValues)[number];

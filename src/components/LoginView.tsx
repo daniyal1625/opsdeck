@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Inbox,
   Kanban,
   KeyRound,
   Mail,
@@ -25,7 +26,7 @@ const FEATURES = [
   { icon: KeyRound, title: "No passwords", text: "Single-use email codes with strict rate limits." },
 ];
 
-export function LoginView({ demoHints }: { demoHints: boolean }) {
+export function LoginView({ demoHints, demoInbox = false }: { demoHints: boolean; demoInbox?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
@@ -34,7 +35,12 @@ export function LoginView({ demoHints }: { demoHints: boolean }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [demoCode, setDemoCode] = useState<{ code: string; receivedAt: string } | null>(null);
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
   const cooling = cooldown > 0;
+  const isDemoAccount = (value: string) =>
+    DEMO_ACCOUNTS.some((account) => account.email === value.trim().toLowerCase());
 
   useEffect(() => {
     if (!cooling) return;
@@ -45,6 +51,8 @@ export function LoginView({ demoHints }: { demoHints: boolean }) {
   async function requestCode(targetEmail: string, resend = false) {
     setLoading(true);
     setError(null);
+    setDemoCode(null);
+    setDemoError(null);
     if (!resend) setNotice(null);
     try {
       const response = await fetch("/api/auth/request-otp", {
@@ -113,12 +121,45 @@ export function LoginView({ demoHints }: { demoHints: boolean }) {
     }
   }
 
+  async function readDemoInbox(targetEmail: string) {
+    const normalized = targetEmail.trim().toLowerCase();
+    setDemoLoading(true);
+    setDemoError(null);
+    try {
+      const response = await fetch(`/api/demo/inbox?email=${encodeURIComponent(normalized)}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const { message } = await readApiError(response);
+        setDemoCode(null);
+        setDemoError(message);
+        return;
+      }
+      const data = (await response.json()) as { code: string | null; receivedAt: string | null };
+      if (!data.code) {
+        setDemoCode(null);
+        setDemoError("No code in the demo inbox yet. Wait a second and try again.");
+        return;
+      }
+      setDemoCode({ code: data.code, receivedAt: data.receivedAt ?? new Date().toISOString() });
+      setCode(data.code);
+      setError(null);
+    } catch {
+      setDemoError("Network error. Check your connection and try again.");
+    } finally {
+      setDemoLoading(false);
+    }
+  }
+
   function pickDemo(demoEmail: string) {
     setEmail(demoEmail);
     setStep("email");
     setCode("");
     setError(null);
     setNotice(null);
+    setDemoCode(null);
+    setDemoError(null);
   }
 
   return (
@@ -249,6 +290,50 @@ export function LoginView({ demoHints }: { demoHints: boolean }) {
                   </div>
                 )}
 
+                {demoInbox && isDemoAccount(email) && (
+                  <div className="mt-4 rounded-2xl border border-dashed border-line-strong bg-paper-2/60 p-3.5">
+                    <div className="flex items-center gap-2">
+                      <Inbox className="h-4 w-4 text-accent" aria-hidden="true" />
+                      <p className="eyebrow">Hosted demo inbox</p>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                      This public demo captures codes for the seeded @example.com accounts. Read the newest one
+                      without leaving the page.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void readDemoInbox(email)}
+                      disabled={demoLoading}
+                      className="mt-2.5 inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-bold text-ink transition hover:text-accent disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {demoLoading ? (
+                        <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Inbox className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {demoLoading ? "Reading demo inbox…" : demoCode ? "Read demo inbox again" : "Read code from demo inbox"}
+                    </button>
+                    {demoCode && (
+                      <p className="mt-2 rounded-xl border border-teal/20 bg-teal-soft px-3 py-2 text-xs leading-relaxed font-semibold text-teal">
+                        Filled code{" "}
+                        <span className="font-mono text-[13px] font-extrabold tracking-[0.16em] text-ink">
+                          {demoCode.code}
+                        </span>{" "}
+                        from{" "}
+                        {new Date(demoCode.receivedAt).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                        })}
+                        . Click verify to continue.
+                      </p>
+                    )}
+                    {demoError && !demoCode && (
+                      <p className="mt-2 text-xs leading-relaxed font-semibold text-amber">{demoError}</p>
+                    )}
+                  </div>
+                )}
+
                 <form onSubmit={handleVerify} className="mt-6 space-y-4" noValidate>
                   <div>
                     <label htmlFor="login-code" className="field-label">
@@ -304,6 +389,8 @@ export function LoginView({ demoHints }: { demoHints: boolean }) {
                       setCode("");
                       setError(null);
                       setNotice(null);
+                      setDemoCode(null);
+                      setDemoError(null);
                     }}
                     className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-bold text-muted transition hover:text-ink"
                   >
@@ -317,10 +404,19 @@ export function LoginView({ demoHints }: { demoHints: boolean }) {
 
           {demoHints && (
             <div className="mt-5 rounded-2xl border border-dashed border-line-strong bg-paper-2/60 p-4">
-              <p className="eyebrow">Local demo accounts</p>
+              <p className="eyebrow">{demoInbox ? "Hosted demo accounts" : "Local demo accounts"}</p>
               <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                Seeded @example.com users for evaluation. Codes arrive in Mailpit at{" "}
-                <span className="font-mono text-[11px] text-ink">localhost:8025</span>.
+                {demoInbox ? (
+                  <>
+                    Seeded @example.com users for evaluation. On this hosted demo, codes are captured in the
+                    built-in demo inbox instead of being emailed.
+                  </>
+                ) : (
+                  <>
+                    Seeded @example.com users for evaluation. Codes arrive in Mailpit at{" "}
+                    <span className="font-mono text-[11px] text-ink">localhost:8025</span>.
+                  </>
+                )}
               </p>
               <div className="mt-3 grid gap-2 sm:grid-cols-3">
                 {DEMO_ACCOUNTS.map((account) => (

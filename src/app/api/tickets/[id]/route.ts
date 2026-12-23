@@ -1,11 +1,9 @@
-import { unlink } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/db";
 import { ticketAttachments, tickets } from "@/db/schema";
 import { requireAuth, requireRole } from "@/lib/auth";
 import { assertAssetExists, assertAssignableTechnician } from "@/lib/domain";
-import { getServerEnv } from "@/lib/env";
 import { publishTicketEvent } from "@/lib/events";
 import {
   ApiError,
@@ -16,7 +14,7 @@ import {
   withApi,
 } from "@/lib/http";
 import { canAssignTicket, canViewTicket } from "@/lib/rbac";
-import { resolveStoragePath } from "@/lib/security";
+import { deleteAttachmentObject } from "@/lib/storage";
 import { getTicketDetail } from "@/lib/tickets";
 import { ticketUpdateSchema } from "@/lib/validation";
 
@@ -97,14 +95,11 @@ export const DELETE = withApi<Ctx>(async (request: NextRequest, { params }) => {
 
   await db.delete(tickets).where(eq(tickets.id, id));
 
-  const { storageDir } = getServerEnv();
   for (const attachment of attachmentRows) {
     try {
-      await unlink(resolveStoragePath(storageDir, attachment.storageKey));
+      await deleteAttachmentObject(attachment.storageKey);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        console.error("[tickets] Failed to remove attachment file after delete:", error instanceof Error ? error.name : "unknown");
-      }
+      console.error("[tickets] Failed to remove attachment file after delete:", error instanceof Error ? error.name : "unknown");
     }
   }
 

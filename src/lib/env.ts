@@ -11,7 +11,7 @@ export interface ServerEnv {
   otpHashSecret: string;
   appUrl: string;
   orgName: string;
-  emailTransport: "smtp" | "console" | "memory";
+  emailTransport: "smtp" | "console" | "memory" | "demo";
   smtpHost?: string;
   smtpPort: number;
   smtpSecure: boolean;
@@ -19,7 +19,10 @@ export interface ServerEnv {
   smtpPassword?: string;
   mailFrom: string;
   storageDir: string;
+  storageDriver: "fs" | "vercel-blob";
+  blobReadWriteToken?: string;
   demoLoginHints: boolean;
+  demoInboxEnabled: boolean;
   trustProxy: boolean;
 }
 
@@ -102,16 +105,25 @@ export function validateEnv(raw: NodeJS.ProcessEnv = process.env): ServerEnv {
     if (!isLoopback) issues.push("APP_URL must use https:// outside localhost");
   }
 
+  const demoInboxEnabled = (raw.DEMO_INBOX_ENABLED ?? "").toLowerCase() === "true";
   const transportRaw = (raw.EMAIL_TRANSPORT ?? (nodeEnv === "test" ? "memory" : "smtp")).toLowerCase();
-  const allowedTransports = nodeEnv === "test" ? ["smtp", "console", "memory"] : isProduction ? ["smtp"] : ["smtp", "console"];
+  const allowedTransports =
+    nodeEnv === "test"
+      ? ["smtp", "console", "memory", "demo"]
+      : isProduction
+        ? ["smtp", "demo"]
+        : ["smtp", "console", "demo"];
   if (!allowedTransports.includes(transportRaw)) {
     issues.push(
       isProduction
-        ? "EMAIL_TRANSPORT must be smtp in production"
-        : "EMAIL_TRANSPORT must be smtp, console, or memory in test mode",
+        ? "EMAIL_TRANSPORT must be smtp (or demo for the hosted demo) in production"
+        : "EMAIL_TRANSPORT must be smtp, console, memory, or demo in test mode",
     );
   }
   const emailTransport = (allowedTransports.includes(transportRaw) ? transportRaw : "smtp") as ServerEnv["emailTransport"];
+  if (emailTransport === "demo" && !demoInboxEnabled) {
+    issues.push("DEMO_INBOX_ENABLED=true is required when EMAIL_TRANSPORT=demo");
+  }
 
   const smtpHost = raw.SMTP_HOST?.trim() || undefined;
   if (emailTransport === "smtp" && !smtpHost) {
@@ -119,13 +131,15 @@ export function validateEnv(raw: NodeJS.ProcessEnv = process.env): ServerEnv {
   }
   const smtpPortRaw = raw.SMTP_PORT?.trim() || (isProduction ? "587" : "1025");
   const smtpPort = Number(smtpPortRaw);
-  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
-    issues.push("SMTP_PORT must be an integer between 1 and 65535");
-  }
   const smtpUser = raw.SMTP_USER?.trim() || undefined;
   const smtpPassword = raw.SMTP_PASSWORD || undefined;
-  if (Boolean(smtpUser) !== Boolean(smtpPassword)) {
-    issues.push("SMTP_USER and SMTP_PASSWORD must be provided together");
+  if (emailTransport === "smtp") {
+    if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+      issues.push("SMTP_PORT must be an integer between 1 and 65535");
+    }
+    if (Boolean(smtpUser) !== Boolean(smtpPassword)) {
+      issues.push("SMTP_USER and SMTP_PASSWORD must be provided together");
+    }
   }
   const smtpSecure = ["true", "1"].includes((raw.SMTP_SECURE ?? "").toLowerCase());
 
@@ -134,9 +148,19 @@ export function validateEnv(raw: NodeJS.ProcessEnv = process.env): ServerEnv {
     issues.push("MAIL_FROM must be a single-line address under 200 characters");
   }
 
+  const storageDriverRaw = (raw.STORAGE_DRIVER ?? "fs").trim().toLowerCase();
+  if (storageDriverRaw !== "fs" && storageDriverRaw !== "vercel-blob") {
+    issues.push("STORAGE_DRIVER must be fs or vercel-blob");
+  }
+  const storageDriver: ServerEnv["storageDriver"] = storageDriverRaw === "vercel-blob" ? "vercel-blob" : "fs";
+  const blobReadWriteToken = raw.BLOB_READ_WRITE_TOKEN?.trim() || undefined;
   const storageDirRaw = raw.STORAGE_DIR?.trim();
-  if (isProduction && !storageDirRaw) {
-    issues.push("STORAGE_DIR is required in production");
+  if (storageDriver === "fs") {
+    if (isProduction && !storageDirRaw) {
+      issues.push("STORAGE_DIR is required in production when STORAGE_DRIVER=fs");
+    }
+  } else if (!blobReadWriteToken) {
+    issues.push("BLOB_READ_WRITE_TOKEN is required when STORAGE_DRIVER=vercel-blob");
   }
   const storageDir = storageDirRaw || "./data/uploads";
   if (storageDir.length > 300 || storageDir.includes("\0")) {
@@ -168,7 +192,10 @@ export function validateEnv(raw: NodeJS.ProcessEnv = process.env): ServerEnv {
     smtpPassword,
     mailFrom,
     storageDir,
+    storageDriver,
+    blobReadWriteToken,
     demoLoginHints: (raw.DEMO_LOGIN_HINTS ?? "").toLowerCase() === "true",
+    demoInboxEnabled,
     trustProxy: (raw.TRUST_PROXY ?? "").toLowerCase() === "true",
   };
 }

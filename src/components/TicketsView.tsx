@@ -27,6 +27,7 @@ import {
 } from "@/lib/format";
 import { ApiClientError, apiFetch } from "@/lib/client";
 import { cn } from "@/lib/cn";
+import { REALTIME_POLL_MS } from "@/lib/realtime";
 import type { Paginated, TicketSummaryDTO } from "@/lib/types";
 import { Avatar, PriorityBadge, TicketStatusBadge } from "@/components/ui/Badges";
 import {
@@ -89,11 +90,18 @@ export function TicketsView({ actor }: { actor: { id: string; role: UserRole } }
   }, [page, debouncedQuery, status, priority, refreshTick]);
 
   useEffect(() => {
-    const source = new EventSource("/api/events");
     const schedule = () => {
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       refreshTimer.current = setTimeout(() => setRefreshTick((value) => value + 1), 220);
     };
+    if (REALTIME_POLL_MS > 0) {
+      const interval = setInterval(schedule, REALTIME_POLL_MS);
+      return () => {
+        clearInterval(interval);
+        if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      };
+    }
+    const source = new EventSource("/api/events");
     source.addEventListener("ticket", schedule);
     source.addEventListener("asset", schedule);
     return () => {

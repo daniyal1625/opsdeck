@@ -27,7 +27,7 @@ export type FixtureRoleKey = "admin" | "tech1" | "tech2" | "req1" | "req2";
 
 export async function resetTestState(): Promise<void> {
   await pool.query(
-    "TRUNCATE TABLE ticket_attachments, ticket_comments, tickets, assets, otp_codes, sessions, users, organizations RESTART IDENTITY CASCADE",
+    "TRUNCATE TABLE ticket_attachments, ticket_comments, tickets, assets, otp_codes, sessions, demo_outbox, users, organizations RESTART IDENTITY CASCADE",
   );
   const dir = getServerEnv().storageDir;
   await rm(dir, { recursive: true, force: true });
