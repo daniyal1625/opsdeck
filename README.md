@@ -2,7 +2,9 @@
 
 **Self-hostable maintenance operations platform** — maintenance tickets, an asset registry, role-based access for admins, technicians and requesters, and a real-time ticket board powered by Server-Sent Events. Passwordless email OTP sign-in, first-class security defaults, and a single `docker compose up`.
 
-**Hosted demo:** [opsdeck-beige.vercel.app](https://opsdeck-beige.vercel.app) — sign in with the seeded `@example.com` accounts; on the hosted demo, codes appear in the built-in demo inbox instead of being emailed. Docker Compose remains the reference self-host setup.
+**Live demo:** [opsdeck-beige.vercel.app](https://opsdeck-beige.vercel.app) — sign in with the seeded `@example.com` accounts; on the hosted demo, codes appear in the built-in demo inbox instead of being emailed. Docker Compose remains the reference self-host setup.
+
+**GitHub:** [github.com/daniyal1625/opsdeck](https://github.com/daniyal1625/opsdeck)
 
 ![OpsDeck live board](docs/screenshots/04-board.png)
 
@@ -103,7 +105,7 @@ open ──▶ in_progress ──▶ resolved ──▶ closed
 Requirements: Docker Engine with Compose v2.
 
 ```bash
-git clone <your-fork-url> opsdeck && cd opsdeck
+git clone https://github.com/daniyal1625/opsdeck.git opsdeck && cd opsdeck
 cp .env.example .env
 ```
 
