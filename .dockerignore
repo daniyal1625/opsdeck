@@ -12,3 +12,5 @@ coverage
 README.md
 
 *.tsbuildinfo
+
+.vercel

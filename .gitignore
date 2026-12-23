@@ -28,3 +28,6 @@ Thumbs.db
 
 # typescript
 *.tsbuildinfo
+
+# vercel local link
+.vercel
