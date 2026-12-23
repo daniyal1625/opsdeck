@@ -18,6 +18,7 @@ import { Logo } from "@/components/Logo";
 import { Button, ErrorBanner } from "@/components/ui/Primitives";
 import { readApiError } from "@/lib/client";
 import { DEMO_ACCOUNTS } from "@/lib/constants";
+import { REALTIME_POLL_MS } from "@/lib/realtime";
 
 const FEATURES = [
   { icon: Kanban, title: "Live ticket board", text: "Columns by status that update the moment work moves." },
@@ -212,7 +213,9 @@ export function LoginView({ demoHints, demoInbox = false }: { demoHints: boolean
         <div className="relative flex flex-wrap items-center gap-x-7 gap-y-2 border-t border-white/10 pt-6 font-mono text-[9.5px] tracking-[0.18em] text-paper/40 uppercase">
           <span className="flex items-center gap-2">
             <span className="live-dot h-1.5 w-1.5 rounded-full bg-teal" aria-hidden="true" />
-            SSE live board
+            {REALTIME_POLL_MS > 0
+              ? `${Math.round(REALTIME_POLL_MS / 1000)}s auto-refresh`
+              : "SSE live board"}
           </span>
           <span>OTP-only auth</span>
           <span>3 roles</span>

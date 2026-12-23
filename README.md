@@ -2,6 +2,8 @@
 
 **Self-hostable maintenance operations platform** — maintenance tickets, an asset registry, role-based access for admins, technicians and requesters, and a real-time ticket board powered by Server-Sent Events. Passwordless email OTP sign-in, first-class security defaults, and a single `docker compose up`.
 
+**Hosted demo:** [opsdeck-beige.vercel.app](https://opsdeck-beige.vercel.app) — sign in with the seeded `@example.com` accounts; on the hosted demo, codes appear in the built-in demo inbox instead of being emailed. Docker Compose remains the reference self-host setup.
+
 ![OpsDeck live board](docs/screenshots/04-board.png)
 
 ---
@@ -60,9 +62,9 @@ flowchart LR
 
 - **Next.js 15 (App Router, Node runtime)** — server components for role-aware pages; route handlers for the JSON API, SSE stream, OTP auth and attachment streaming. Middleware applies a per-request nonce CSP to pages and performs the fast cookie gate.
 - **PostgreSQL + Drizzle ORM** — typed schema, check constraints, and migrations in `drizzle/`. All queries are parameterized through Drizzle; no user input is concatenated into SQL.
-- **Real-time** — `GET /api/events` is an authenticated SSE endpoint backed by an in-process event emitter. Events carry only `{ type, ticketId | assetId, at }`; requesters receive only their own ticket events plus asset events. Heartbeats every 15 s, `retry: 3000` hint, `X-Accel-Buffering: no`.
-- **Files** — attachments stream through an authorized route (`GET /api/attachments/:id/download`) with `Content-Disposition: attachment`, `nosniff`, restrictive CSP and `no-store`. Files live on disk under random `32-hex.ext` keys, never under user-supplied names.
-- **Email** — OTP codes are delivered over SMTP (Mailpit for local dev, any relay in production). Hashes are keyed-HMACs bound to the OTP row ID; plaintext codes are never stored or logged.
+- **Real-time** — `GET /api/events` is an authenticated SSE endpoint backed by an in-process event emitter. Events carry only `{ type, ticketId | assetId, at }`; requesters receive only their own ticket events plus asset events. Heartbeats every 15 s, `retry: 3000` hint, `X-Accel-Buffering: no`. Setting `NEXT_PUBLIC_OPSDECK_POLL_MS` (e.g. `5000`) switches client views to periodic polling for serverless hosts; unset keeps SSE.
+- **Files** — attachments stream through an authorized route (`GET /api/attachments/:id/download`) with `Content-Disposition: attachment`, `nosniff`, restrictive CSP and `no-store`. Files live under random `32-hex.ext` keys, never under user-supplied names. `STORAGE_DRIVER=fs` keeps them on disk (default); `STORAGE_DRIVER=vercel-blob` stores them in a private Vercel Blob store for the hosted demo.
+- **Email** — OTP codes are delivered over SMTP (Mailpit for local dev, any relay in production). Hashes are keyed-HMACs bound to the OTP row ID; plaintext codes are never stored or logged. For the hosted demo only, `EMAIL_TRANSPORT=demo` captures codes for the three seeded `@example.com` accounts in a `demo_outbox` table served by the gated demo inbox.
 
 ---
 
@@ -145,6 +147,16 @@ All identities are `@example.com` placeholders. There are no passwords — reque
 
 With `DEMO_LOGIN_HINTS=true` (the Compose default) the login screen lists the three primary demo accounts for convenience. Set it to `false` for any real deployment.
 
+### Hosted demo (Vercel)
+
+The public demo at [opsdeck-beige.vercel.app](https://opsdeck-beige.vercel.app) runs the same app adapted for serverless:
+
+- **Database** — Neon Postgres (free tier), migrated and seeded with the same fictional `@example.com` data.
+- **Email** — `EMAIL_TRANSPORT=demo` with `DEMO_INBOX_ENABLED=true`. Instead of sending mail, codes for `admin@example.com`, `technician@example.com` and `requester@example.com` are captured in `demo_outbox` (pruned to the last hour on write). The login screen's **Hosted demo inbox** panel calls `GET /api/demo/inbox?email=…` to fill the newest code. Other addresses are never stored or returned (`404`). This endpoint is disabled unless `DEMO_INBOX_ENABLED=true`; never enable it for a real deployment.
+- **Files** — `STORAGE_DRIVER=vercel-blob` with a private Vercel Blob store (`BLOB_READ_WRITE_TOKEN`). Downloads still go through the authorized API route.
+- **Realtime** — `NEXT_PUBLIC_OPSDECK_POLL_MS=5000` switches board, ticket, asset and detail views to 5-second polling; `/api/events` SSE stays the default for self-hosted deployments.
+- **Caveats** — demo data and demo-role sessions are public by design; rate limiting is in-memory per serverless instance rather than global; Vercel's 4.5 MB request body limit applies before the app's 5 MB attachment cap; free-tier cold starts and quotas apply. Use Docker Compose for real self-hosting.
+
 ---
 
 ## Local development (without the app container)
@@ -174,10 +186,10 @@ npm test
 npm run build
 ```
 
-The Vitest suite currently contains **73 tests** across 7 files:
+The Vitest suite currently contains **77 tests** across 8 files:
 
-- **Unit** (`tests/unit/`) — RBAC matrix and transitions, OTP/session/cookie primitives, attachment validation and path-traversal guards, environment validation, rate limiter, ticket reference formatting.
-- **Integration** (`tests/integration/`) — real route handlers against Postgres: OTP login lifecycle, session tampering/expiry, CSRF matrix, oversized bodies, mutation rate limits, asset CRUD/search, ticket CRUD/scoping/workflow, attachments (upload/download/traversal/hostile filenames/MIME spoofing), SSE payload minimisation.
+- **Unit** (`tests/unit/`) — RBAC matrix and transitions, OTP/session/cookie primitives, attachment validation and path-traversal guards, environment validation (including demo-email and blob-storage gating), rate limiter, ticket reference formatting.
+- **Integration** (`tests/integration/`) — real route handlers against Postgres: OTP login lifecycle, session tampering/expiry, CSRF matrix, oversized bodies, mutation rate limits, asset CRUD/search, ticket CRUD/scoping/workflow, attachments (upload/download/traversal/hostile filenames/MIME spoofing), SSE payload minimisation, hosted demo inbox lifecycle/scoping.
 
 `npm test` runs once; `npm run test:watch` watches. The Vitest global setup applies migrations to `TEST_DATABASE_URL`; email is captured by an in-memory transport and uploads go to `tests/.tmp/uploads`.
 
@@ -200,11 +212,15 @@ All configuration is environment-based; `.env` is gitignored and `.env.example` 
 | `OTP_HASH_SECRET` | Yes | ≥ 32 random chars, different from `SESSION_SECRET`; peppers OTP hashes. |
 | `APP_URL` | Production | Public origin, e.g. `https://ops.example.com`. Must be HTTPS outside loopback. |
 | `ORG_NAME` | No | Organization display name (default `Demo Org` in Compose). |
-| `EMAIL_TRANSPORT` | No | `smtp` (default and the only allowed value in production), `console` (dev only), `memory` (tests). |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Production | Mail relay settings. If one of user/password is set, both must be. Compose wires the app to Mailpit. |
+| `EMAIL_TRANSPORT` | No | `smtp` (default for self-hosting), `demo` (hosted demo only, requires `DEMO_INBOX_ENABLED=true`), `console` (dev only), `memory` (tests). Production allows `smtp` or gated `demo`. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | With `smtp` | Mail relay settings. If one of user/password is set, both must be. Compose wires the app to Mailpit. |
 | `MAIL_FROM` | No | Sender header, single line (default `OpsDeck <no-reply@opsdeck.local>`). |
-| `STORAGE_DIR` | Production | Directory for uploaded attachments (`/app/data/uploads` in the container). |
-| `DEMO_LOGIN_HINTS` | No | `true` shows seeded demo accounts on the login screen. Set `false` in real deployments. |
+| `DEMO_INBOX_ENABLED` | Hosted demo | `true` enables `EMAIL_TRANSPORT=demo` and `GET /api/demo/inbox` for the three seeded demo accounts. Never enable for a real deployment. |
+| `STORAGE_DIR` | With `fs` storage | Directory for uploaded attachments (`/app/data/uploads` in the container). Required in production when `STORAGE_DRIVER=fs` (default). |
+| `STORAGE_DRIVER` | No | `fs` (default, local volume) or `vercel-blob` (private Vercel Blob store for the hosted demo). |
+| `BLOB_READ_WRITE_TOKEN` | With `vercel-blob` | Private Vercel Blob store token (injected by Vercel storage connect). |
+| `DEMO_LOGIN_HINTS` | No | `true` shows the seeded demo accounts on the login screen (and the demo inbox panel when `DEMO_INBOX_ENABLED=true`). Set `false` in real deployments. |
+| `NEXT_PUBLIC_OPSDECK_POLL_MS` | No | Unset/`0` keeps SSE; a value ≥ 2000 switches client views to polling at that interval (`5000` on the hosted demo). Inlined at build time and public. |
 | `TRUST_PROXY` | No | Set `true` only behind a trusted reverse proxy so `X-Forwarded-For` / `X-Forwarded-Host` are honoured for rate limiting and origin checks. |
 | `COOKIE_SECURE` | No | `true` forces the `Secure` cookie flag outside production (it is always on in production). |
 | `APP_PORT` | Compose | Host port for the app (default `3000`). |
@@ -227,6 +243,7 @@ All configuration is environment-based; `.env` is gitignored and `.env.example` 
    MAIL_FROM=OpsDeck <ops@your-domain.example>
    TRUST_PROXY=true   # only when behind a reverse proxy you control
    ```
+   Leave `STORAGE_DRIVER` unset (filesystem), `DEMO_INBOX_ENABLED` unset and `NEXT_PUBLIC_OPSDECK_POLL_MS` unset to keep the reference SMTP + disk + SSE setup used by Compose.
 3. **Terminate TLS at a reverse proxy** and set HSTS there (the app does not emit `Strict-Transport-Security` over plain HTTP; HSTS belongs on the HTTPS host):
    ```caddy
    ops.example.com {
@@ -251,7 +268,9 @@ All configuration is environment-based; `.env` is gitignored and `.env.example` 
 
 ### SSE and scaling notes
 
-The event bus and rate-limit buckets are **in-process**. Run one app replica for a single-node deployment. If you later scale horizontally, put a shared pub/sub (e.g. Postgres `LISTEN/NOTIFY` or Redis) behind `src/lib/events.ts` and a shared store behind `src/lib/rate-limit.ts`, and ensure the proxy supports long-lived streaming responses. **Serverless platforms with short response-duration limits (for example Vercel Functions or AWS Lambda) are not a good fit for the SSE endpoint** — the board relies on a long-lived connection with 15-second heartbeats. Use a container host/VM or a long-timeout Node runtime.
+The event bus and rate-limit buckets are **in-process**. Run one app replica for a single-node deployment. If you later scale horizontally, put a shared pub/sub (e.g. Postgres `LISTEN/NOTIFY` or Redis) behind `src/lib/events.ts` and a shared store behind `src/lib/rate-limit.ts`, and ensure the proxy supports long-lived streaming responses.
+
+**Serverless hosts:** the SSE endpoint is not a good fit for short-lived serverless functions (Vercel Functions, AWS Lambda) because the board relies on a long-lived connection with 15-second heartbeats. For that environment set `NEXT_PUBLIC_OPSDECK_POLL_MS` (the hosted demo uses `5000`) so client views refresh by polling instead of opening `EventSource`; `/api/events` remains available for container/VM deployments. On serverless, rate-limit buckets are per function instance rather than global, so the limits are best-effort across concurrent instances. For production self-hosting, use a container host/VM or a long-timeout Node runtime.
 
 ### Container notes
 
@@ -271,7 +290,8 @@ The full verification report is in [`docs/SECURITY-AUDIT.md`](docs/SECURITY-AUDI
 - **CSRF** — `SameSite=Lax` plus an `assertSameOrigin` guard on every cookie-authenticated mutation, rejecting mismatched `Origin` or cross-site `Sec-Fetch-Site`. Non-browser clients without origin headers are still accepted; the deployed host is compared against `request.nextUrl.host` and the `Host` header.
 - **Authorization** — every route and attachment download checks the authenticated user and RBAC rules server-side; unauthorized requesters get `404` on other users' tickets, comments, status, uploads and downloads. Tested.
 - **Input handling** — zod schemas with length caps on every request; 32 KB JSON body cap (declared and actual); LIKE wildcards escaped; Drizzle parameterized queries only; no raw SQL from user input; no `dangerouslySetInnerHTML`; no outbound fetches from user input.
-- **Uploads** — MIME allowlist (PDF, PNG, JPEG, GIF, WebP, TXT, CSV), 5 MB cap, magic-byte/content verification (rejects HTML/SVG/XML and polyglots), ASCII-safe filenames, random storage keys, path resolution constrained to `STORAGE_DIR`, downloads always `Content-Disposition: attachment` with `nosniff`, restrictive CSP and `no-store`.
+- **Uploads** — MIME allowlist (PDF, PNG, JPEG, GIF, WebP, TXT, CSV), 5 MB cap, magic-byte/content verification (rejects HTML/SVG/XML and polyglots), ASCII-safe filenames, random storage keys, path resolution constrained to `STORAGE_DIR` (or private Blob keys under `STORAGE_DRIVER=vercel-blob`), downloads always `Content-Disposition: attachment` with `nosniff`, restrictive CSP and `no-store`.
+- **Hosted demo inbox** — disabled unless `DEMO_INBOX_ENABLED=true`; only the three seeded `@example.com` accounts are captured and readable, other addresses return `404`; invalid emails return `422`; rate-limited 120 requests per IP per 15 minutes; `demo_outbox` rows exist only for demo accounts and older rows are pruned on write. Never enable in a real deployment.
 - **SSE privacy** — authenticated stream; events carry only `{ type, ticketId | assetId, at }`; requesters only receive their own ticket events.
 - **Headers** — CSP with per-request nonce (`strict-dynamic`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP, `X-DNS-Prefetch-Control: off`; API responses `no-store` and `default-src 'none'`; HSTS at the TLS host.
 - **Rate limits** — OTP request: 5 per email per 15 min + 60 per IP per 15 min; OTP verify: 60 per IP per 15 min; authenticated mutations: 120 per user per minute, with `Retry-After`.
@@ -303,7 +323,8 @@ All JSON endpoints return `{ "error": { "code", "message", "details?" } }` on fa
 | `POST /api/tickets/:id/attachments` | Visible to actor | Upload file (multipart, allowlisted types, ≤ 5 MB) |
 | `GET /api/attachments/:id/download` | Visible to actor | Authorized download as attachment |
 | `GET /api/users` | Admin | Active users, optional `?role=technician` |
-| `GET /api/events` | Authenticated | SSE stream (ticket/asset events, heartbeats) |
+| `GET /api/events` | Authenticated | SSE stream (ticket/asset events, heartbeats); self-host default |
+| `GET /api/demo/inbox?email=` | Hosted demo only | Latest captured code for a seeded demo account when `DEMO_INBOX_ENABLED=true`; `404` otherwise; rate-limited |
 
 ---
 
@@ -319,7 +340,7 @@ All JSON endpoints return `{ "error": { "code", "message", "details?" } }` on fa
 │  │  └─ layout.tsx
 │  ├─ components/               # App shell, board, ticket detail, forms, dialogs, UI primitives
 │  ├─ db/                       # Drizzle schema + pooled connection
-│  ├─ lib/                      # auth, rbac, http, security, env, assets, tickets, events, rate-limit, email
+│  ├─ lib/                      # auth, rbac, http, security, env, assets, tickets, events, rate-limit, email, demo-inbox, storage, realtime
 │  └─ middleware.ts             # Nonce CSP for pages + fast auth redirect
 ├─ drizzle/                     # SQL migrations + Drizzle journal
 ├─ scripts/                     # preflight, migrate, seed, create-user, docker-entrypoint

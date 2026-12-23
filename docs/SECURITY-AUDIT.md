@@ -2,7 +2,7 @@
 
 **Audit date:** 2026-12-21
 **Scope:** OpsDeck v1.0.0 (`D:\Portfolio\OpsDeck`) — application source, API route handlers, database schema/migrations, container image, Compose stack, CI workflow and dependency tree.
-**Verdict:** No open high or critical findings. One real defect was discovered and fixed during verification (standalone-server CSRF origin check — §6, OPSD-01); regression-tested and re-verified live. Residual risks and operator responsibilities are listed in §7.
+**Verdict:** No open high or critical findings. One real defect was discovered and fixed during verification (standalone-server CSRF origin check — §6, OPSD-01); regression-tested and re-verified live. Residual risks and operator responsibilities are listed in §7. A follow-up addendum for the opt-in hosted-demo deployment (demo email inbox, private Vercel Blob storage, polling fallback) is in §11.
 
 ---
 
@@ -265,3 +265,49 @@ No open high or critical findings remain.
 ## 10. Conclusion
 
 OpsDeck meets the security baseline for a self-hosted v1: server-side authorization on every route and download, hashed single-use OTP authentication, signed opaque sessions, CSRF defence-in-depth, strict upload validation with safe storage/download semantics, payload-minimised SSE, comprehensive security headers, layered rate limits, fail-fast configuration checks, a non-root container with healthchecks, and a clean production dependency audit. The single high-impact defect found during live verification was fixed, regression-tested and re-verified in the rebuilt container before release.
+
+---
+
+## 11. Hosted demo addendum (2026-12-23)
+
+**Scope:** Opt-in adapters that let the same codebase run as a public, read-only-for-visitors demo at `https://opsdeck-beige.vercel.app` without changing the self-host defaults (SMTP email, local disk uploads, SSE). The self-host defaults and Docker Compose stack are unchanged; §11 describes only the hosted-demo configuration.
+
+### 11.1 What changed
+
+| Change | Behaviour | Self-host impact |
+| --- | --- | --- |
+| `EMAIL_TRANSPORT=demo` + `DEMO_INBOX_ENABLED=true` | OTP emails for the three seeded `@example.com` accounts (`admin@example.com`, `technician@example.com`, `requester@example.com`) are written to `demo_outbox` instead of SMTP. The login screen's hosted demo inbox panel reads the newest code via `GET /api/demo/inbox?email=…`. | None. `demo` is rejected in production unless `DEMO_INBOX_ENABLED=true`; defaults remain `smtp`. |
+| `STORAGE_DRIVER=vercel-blob` | Attachments are written to a private Vercel Blob store under random `32-hex.ext` keys and read/streamed only by the authorized download route. Deletes remove the blob. | None. Default is `fs` under `STORAGE_DIR`. |
+| `NEXT_PUBLIC_OPSDECK_POLL_MS=5000` | Client views use a 5-second polling timer instead of opening `EventSource("/api/events")`. `/api/events` remains available for self-hosting. | None. Unset/0 keeps SSE. |
+| Migration `drizzle/0001_lush_plazm.sql` | Adds `demo_outbox` (`to_email` lower-case check, index, no user FK). | Auto-applied on boot; empty table harmless. |
+
+### 11.2 Controls and verification
+
+| Area | Status | Evidence |
+| --- | --- | --- |
+| Demo inbox gating | ✅ Pass | Integration test: disabled by default → `404`; enabled only when `DEMO_INBOX_ENABLED=true`. Runtime env validator rejects `EMAIL_TRANSPORT=demo` without the flag. |
+| Demo account scoping | ✅ Pass | Only the three `DEMO_ACCOUNTS` emails are recorded or readable. Integration + live checks: non-demo address (`someone@other-domain.test`) → `404`; another seeded account with no request (`technician@example.com`) → `{code:null}`. Responses are JSON only and `no-store`. |
+| Demo inbox input & abuse controls | ✅ Pass | Invalid email → `422`; per-IP limit 120 requests / 15 min with `Retry-After`; `Cache-Control: no-store`, API CSP `default-src 'none'`. |
+| Demo outbox retention | ✅ Pass | Rows pruned to the last hour on each write; after live verification all test rows/sessions/OTP rows were cleared. |
+| Blob storage privacy | ✅ Pass | `@vercel/blob@3.0.1` private access (`access: "private"`), random keys, no user filenames in storage, overwrite disabled. Download still requires an authenticated, authorized request; live test confirmed anonymous download rejected (`401`/`404`), authorized download matches bytes with `Content-Disposition: attachment`, `nosniff`, sandbox CSP and `no-store`. Ticket deletion removes blobs (post-delete download → `404`). |
+| Environment/secrets | ✅ Pass | Separate fresh 48-byte random `SESSION_SECRET` and `OTP_HASH_SECRET` set only in Vercel Production (stored as secrets, never printed). Neon `DATABASE_URL`/`DATABASE_URL_UNPOOLED` and Blob token injected by Vercel integrations. `APP_URL=https://opsdeck-beige.vercel.app`; `TRUST_PROXY=true` behind Vercel's proxy. |
+| Live security headers | ✅ Pass | `/api/health` returned CSP (`default-src 'none'`), `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, COOP, `no-store`, and HSTS (`max-age=63072000; includeSubDomains; preload`) supplied by Vercel. `/login` returned nonce CSP + global headers. |
+| Live API E2E | ✅ Pass | Demo-inbox OTP → verify (`HttpOnly; Secure; SameSite=Lax`, host-only cookie) → `/api/auth/me`; 8 seeded assets; ticket create `201`, comment `201`, Blob upload `201`, download `200` with matching bytes and safe headers; anonymous download rejected; delete `204` and attachment download `404`; demo inbox scoping verified. |
+| Live browser E2E (headless Chrome) | ✅ Pass | Hosted login page renders demo accounts; click Admin → send code → **Read code from demo inbox** auto-fills the 6-digit code → verify lands on `/dashboard`; `/board` shows 9 seeded tickets. Polling verified: `/api/tickets` calls `1 → 2` over 7.5 s with **0** `/api/events` calls; a requester-created ticket appeared on the admin board via polling in **3747 ms** and disappeared after deletion in **4430 ms**; zero page errors or relevant console errors. |
+| Dependency audit | ✅ Pass | `npm audit --omit=dev` → **0 vulnerabilities** after adding `@vercel/blob@3.0.1`. |
+
+**Current automated suite:** 8 files, **77 tests** (unit 35: rbac 14, security 19, format 2; integration 42: auth 12, tickets 12, assets-attachments 10, hardening-realtime 5, demo-inbox 3). `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` were clean on the commit deployed. §1/§9 counts reflect the 2026-12-21 self-host audit snapshot.
+
+### 11.3 Residual risks (hosted demo only)
+
+| Risk | Severity | Mitigation / note |
+| --- | --- | --- |
+| Public demo inbox allows anyone to request and read OTP codes for the three seeded demo accounts | Accepted (by design) | Only fictional `@example.com` data exists. Demo endpoint is gated by `DEMO_INBOX_ENABLED=true` and refuses other addresses; never enable on a real deployment. |
+| Demo outbox stores the OTP email body, including the 6-digit code, in plaintext for up to one hour | Low (demo only) | Codes are single-use, 10-minute TTL and limited to demo accounts; rows are pruned on write and were cleared after verification. Not used for real accounts. |
+| Polling is not real-time SSE; updates are delayed up to ~5 s | Accepted | `< 5 s` observed (3.7–4.4 s). SSE remains the default for self-hosting. |
+| Rate-limit buckets are in-memory per serverless function instance, so limits are best-effort across instances | Low | Same design limitation documented in §7.1/§8; acceptable for a public demo without sensitive data. Self-host keeps single-process buckets. |
+| Vercel rejects request bodies above ~4.5 MB before the app's 5 MB attachment cap | Informational | App still enforces 5 MB; hosted demo effective max is Vercel's platform limit. |
+| Free-tier Neon/Blob quotas, cold starts and provider retention apply; no automated cleanup cron | Operational | Data is seeded demo data; `demo_outbox` prunes on write; manual reset/cleanup commands are in the deployment notes. |
+| Vercel production domain is `opsdeck-beige.vercel.app`; preview deployments use separate URLs and only Production has the app env/secrets | Informational | Verified on the production alias; previews do not receive production-only secrets. |
+
+No open high or critical findings were identified for the hosted demo. The demo deliberately trades OTP confidentiality for the three fictional demo accounts to make the passwordless flow usable without an email provider; all real-deployment defaults remain SMTP, filesystem storage and SSE.
